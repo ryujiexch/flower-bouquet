@@ -135,16 +135,30 @@ def make_title():
 
 title = make_title()
 
-def flying(t, flap):
-    """Butterfly position: circles the bouquet twice while rising. t goes 0 to 1."""
-    a = 4*math.pi*t + math.pi/2
-    r = 240 * (1 - t)
-    cx, cy, cz = r*math.cos(a), -250 + 540*t, r*math.sin(a)
-    wing = 0.6 + 0.4*abs(math.cos(flap))
-    return [(cx + x*wing, cy + y + abs(x)*(1-wing), cz, color, ch)
-            for x, y, color, ch in butterfly]
+def flying(t, wings):
+    """t: -1 = not here yet, 0 = off-screen left, 1 = landed. wings: 1 open, near 0 closed."""
+    if t < 0:
+        return []
+    def path(u):   # smooth curve: in from the left, swoop up, settle down on top
+        points = [(-420, 40), (-230, 330), (-60, 380), (0, 262)]
+        weights = [(1-u)**3, 3*u*(1-u)**2, 3*u*u*(1-u), u**3]
+        return [sum(k*p[i] for k, p in zip(weights, points)) for i in (0, 1)]
+    u = 1 - (1-t)**1.7                       # slows down before landing
+    x0, y0 = path(u)
+    flutter = (1 - t) * min(1, t*6)          # uneven, bouncy flight that calms down
+    x0 += 14*flutter*math.sin(t*23)
+    y0 += 24*flutter*math.sin(t*41) + 14*flutter*(0.6 - wings)
+    tilt = -0.55 * (1 - t)                   # leans toward where it is going
+    size = 0.7 + 0.3*t                       # looks bigger as it comes closer
+    c, sn = math.cos(tilt), math.sin(tilt)
+    out = []
+    for x, y, color, ch in butterfly:
+        if ch != "|":                        # fold the wings, tips lift as they close
+            x, y = x*(0.15 + 0.85*wings), y + abs(x)*0.75*(1 - wings)
+        out.append((x0 + (x*c - y*sn)*size, y0 + (x*sn + y*c)*size, color, ch))
+    return out
 
-def render(angle, grow=1.0, t=1.0, flap=0.0, fade=1.0):
+def render(angle, grow=1.0, t=1.0, wings=1.0, fade=1.0):
     img = Image.new("RGB", (W, H), "black")
     pen = ImageDraw.Draw(img)
     c, s = math.cos(angle), math.sin(angle)
@@ -154,10 +168,10 @@ def render(angle, grow=1.0, t=1.0, flap=0.0, fade=1.0):
     for x, y, z, color, ch in shown:
         rx, rz = x*c + z*s, -x*s + z*c
         turned.append((rz + y*0.45, rx, y - rz*0.45, color, ch))   # view from above
-    for x, y, z, color, ch in flying(t, flap):   # butterfly does not spin with flowers
-        turned.append((z + y*0.45, x, y - z*0.45, color, ch))
+    for x, y, color, ch in flying(t, wings):     # always drawn in front
+        turned.append((1000, x, y, color, ch))
     for depth, x, y, color, ch in sorted(turned, key=lambda d: d[0]):
-        light = max(0.45, min(1.15, 0.8 + depth/600))    # far side is darker
+        light = 1.0 if depth == 1000 else max(0.45, min(1.15, 0.8 + depth/600))    # far side is darker
         px, py = W/2 + x*0.93, H/2 + 75 - y*0.93
         fill = tuple(min(255, int(v*light)) for v in color)
         pen.rectangle((px-3, py-3, px+3, py+3), fill=fill)
@@ -183,13 +197,21 @@ def main():
         return ImageTk.PhotoImage(img.resize((w, h), Image.LANCZOS))
 
     intro, loop = [], []
-    total = 90 + FRAMES
+    GROW, FLY = 80, 75
+    beat = [1.0, 0.75, 0.35, 0.12, 0.45, 0.85]          # one quick wingbeat
+    rest = [1, 1, 1, 1, 1, 1, .92, .75, .5, .3, .2, .3, .5, .75, .92, 1, 1, 1, 1, 1]
+    total = GROW + FLY + FRAMES
     for i in range(total):                   # prepare all frames first
-        if i < 90:                           # fade in, grow upward, butterfly rises
-            intro.append(photo(render(2*math.pi*i/FRAMES, max(0, min(1, (i-15)/65)),
-                                      max(0, min(1, (i-15)/74)), i*0.7, min(1, i/25))))
-        else:                                # endless spin
-            loop.append(photo(render(2*math.pi*(i-60)/FRAMES, flap=(i % 10)*math.pi/10)))
+        angle = 2*math.pi*i/FRAMES
+        if i < GROW:                         # fade in and grow upward
+            intro.append(photo(render(angle, max(0, min(1, (i-12)/68)), -1,
+                                      fade=min(1, i/25))))
+        elif i < GROW + FLY:                 # butterfly flies in and lands
+            t = (i - GROW) / (FLY - 1)
+            wings = beat[i % len(beat)] if t < 0.93 else 1.0
+            intro.append(photo(render(angle, t=t, wings=wings)))
+        else:                                # resting, slowly moving its wings
+            loop.append(photo(render(angle, wings=rest[(i-GROW-FLY) % len(rest)])))
         canvas.itemconfig(message, text=f"Preparing your gift... {(i+1)*100//total}%")
         root.update()
 
