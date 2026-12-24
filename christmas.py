@@ -1,9 +1,10 @@
-"""Spinning Christmas tree with a secret letter. Run: py christmas.py"""
-import functools, math, random, tkinter as tk
+"""A dotted Christmas scene with a penguin who brings a letter. Run: py christmas.py"""
+import math, random, tkinter as tk
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops, ImageTk
 
-W, H = 800, 780
-GROW, SPIN = 55, 90                  # number of animation frames
+W, H = 1000, 740
+FLOOR, CX = 625, 500                 # where the tree stands on screen
+GROW, GIFTS, SPIN = 55, 35, 120      # animation frames
 TITLE = "Merry Christmas!"
 BODY = ("Merry Christmas po! Thank you for being a good friend. I hope you enjoy "
         "this special day ha and keep smiling even though my words can't define "
@@ -19,52 +20,13 @@ def font(size, names=("segoesc.ttf", "Gabriola.ttf", "BRUSHSCI.TTF")):
             pass
     return ImageFont.load_default(size=size)
 
-# ---------------- the tree (3D points) ----------------
-BOTTOM, TOP = 130, 620                       # height above the window bottom
-needles, lights, balls = [], [], []
-
-def radius(h):                               # h: 0 bottom to 1 top; makes layered branches
-    tier = (h * 7) % 1
-    return 215 * (1 - h) * (1.12 - 0.42 * tier) + 8
-
-for _ in range(11000):
-    h = random.random() ** 1.25
-    a = random.uniform(0, 2 * math.pi)
-    d = random.uniform(0.35, 1) ** 0.5
-    r = radius(h) * d
-    y = BOTTOM + h * (TOP - BOTTOM) - 22 * d * d
-    g = int(45 + 110 * d * random.uniform(0.6, 1))
-    color = (int(g * 0.2), g, int(g * 0.42))
-    if d > 0.9 and random.random() < 0.12:
-        color = (205, 235, 225)              # frosty tips
-    needles.append((r * math.cos(a), y, r * math.sin(a), color, a))
-
-for i in range(420):                         # golden spiral garland
-    h = i / 430
-    a = h * 2 * math.pi * 5.5
-    r = radius(h) * 1.02
-    lights.append((r * math.cos(a), BOTTOM + h * (TOP - BOTTOM) - 14, r * math.sin(a),
-                   (255, 200, 80), 2, i % 10))
-for i in range(150):                         # twinkling lights
-    h, a = random.random() ** 1.2, random.uniform(0, 2 * math.pi)
-    r = radius(h)
-    lights.append((r * math.cos(a), BOTTOM + h * (TOP - BOTTOM) - 18, r * math.sin(a),
-                   random.choice([(255, 80, 80), (255, 225, 130), (90, 180, 255),
-                                  (255, 255, 255)]), 3, random.randrange(10)))
-for i in range(38):                          # ornaments
-    h, a = (i + 0.5) / 42, i * 2.4
-    r = radius(h) * 0.97
-    balls.append((r * math.cos(a), BOTTOM + h * (TOP - BOTTOM) - 24, r * math.sin(a),
-                  [(200, 25, 40), (225, 170, 40), (40, 100, 200), (190, 195, 210)][i % 4],
-                  12 - int(h * 5)))
-
-title_layer = Image.new("RGBA", (W, 120), (0, 0, 0, 0))
+title_layer = Image.new("RGBA", (800, 120), (0, 0, 0, 0))
 _pen = ImageDraw.Draw(title_layer)
-_pen.text((W / 2, 58), TITLE, font=font(58, ("segoescb.ttf", "Gabriola.ttf")), anchor="mm",
+_pen.text((400, 58), TITLE, font=font(58, ("segoescb.ttf", "Gabriola.ttf")), anchor="mm",
           fill=(220, 30, 45, 255), stroke_width=4, stroke_fill=(220, 30, 45, 255))
 title_layer = title_layer.filter(ImageFilter.GaussianBlur(9))
 ImageDraw.Draw(title_layer).text(
-    (W / 2, 58), TITLE, font=font(58, ("segoescb.ttf", "Gabriola.ttf")), anchor="mm",
+    (400, 58), TITLE, font=font(58, ("segoescb.ttf", "Gabriola.ttf")), anchor="mm",
     fill=(255, 236, 180, 255), stroke_width=2, stroke_fill=(170, 20, 35, 255))
 
 def star(pen, x, y, r, fill):
@@ -74,153 +36,6 @@ def star(pen, x, y, r, fill):
         k = r if i % 2 == 0 else r * 0.45
         pts.append((x + k * math.cos(a), y + k * math.sin(a)))
     pen.polygon(pts, fill=fill)
-
-def render_tree(angle, grow=1.0, tick=0, fade=1.0):
-    img = Image.new("RGB", (W, H), (7, 12, 30))
-    glow = Image.new("RGB", (W, H), "black")
-    pen, gpen = ImageDraw.Draw(img), ImageDraw.Draw(glow)
-    pen.ellipse((-150, 660, 950, 900), fill=(190, 205, 230))           # snowy floor
-    pen.ellipse((180, 672, 620, 735), fill=(150, 170, 205))            # tree shadow
-    pen.rectangle((378, H - 160, 422, H - 80), fill=(90, 55, 30))      # trunk
-    limit = BOTTOM - 40 + (TOP - BOTTOM + 60) * grow
-    c, s = math.cos(angle), math.sin(angle)
-
-    items = []
-    for group, data in enumerate((needles, lights, balls)):
-        for p in data:
-            if p[1] > limit:
-                continue
-            x, y, z = p[0], p[1], p[2]
-            rx, rz = x * c + z * s, -x * s + z * c
-            items.append((rz, W / 2 + rx, H - y + rz * 0.16, group, p))
-
-    for rz, px, py, group, p in sorted(items, key=lambda i: i[0]):
-        shade = max(0.4, min(1.15, 0.8 + rz / 500))
-        color = tuple(min(255, int(v * shade)) for v in p[3])
-        if group == 0:                                   # needle stroke
-            side = math.cos(p[4] - angle)
-            pen.line((px - side * 5, py - 3, px + side * 5, py + 4), fill=color, width=2)
-        elif group == 1:                                 # light
-            if rz < -30:
-                continue
-            size = p[4]
-            if size == 3 and (tick + p[5]) % 10 < 3:
-                color = tuple(v // 2 for v in color)
-            else:
-                gpen.ellipse((px - size*3, py - size*3, px + size*3, py + size*3), fill=color)
-            pen.ellipse((px - size, py - size, px + size, py + size), fill=color)
-        else:                                            # ornament ball
-            size = p[4]
-            pen.ellipse((px - size, py - size, px + size, py + size), fill=color)
-            pen.ellipse((px - size*.6, py - size*.6, px, py),
-                        fill=tuple(min(255, v + 110) for v in color))
-
-    if grow >= 0.98:                                     # star on top
-        star(gpen, W / 2, H - TOP - 8, 46, (255, 200, 60))
-        star(pen, W / 2, H - TOP - 8, 30, (255, 225, 90))
-    glow = glow.filter(ImageFilter.GaussianBlur(7))
-    img = ImageChops.screen(img, glow)
-    faded = title_layer.copy()
-    faded.putalpha(title_layer.getchannel("A").point(lambda v: int(v * fade)))
-    img.paste(faded, (0, 0), faded)
-    return img
-
-# ---------------- gifts ----------------
-def tint(c, k):
-    return tuple(max(0, min(255, int(v * k))) for v in c[:3])
-
-def shaded(mask, color, shine=0.35):
-    """Fill a shape with satin-like light: dark on the right, a bright streak on the left."""
-    box = mask.getbbox()
-    strip = Image.new("RGB", (64, 1))
-    for i in range(64):
-        u = i / 63
-        light = 1.12 - 0.55 * u + shine * math.exp(-((u - 0.25) / 0.09) ** 2)
-        strip.putpixel((i, 0), tint(color, light))
-    layer = Image.new("RGBA", mask.size, (0, 0, 0, 0))
-    layer.paste(strip.resize((box[2]-box[0], box[3]-box[1])), box[:2])
-    layer.putalpha(mask)
-    return layer
-
-def piece(img, points, color, shine=0.35):
-    mask = Image.new("L", img.size, 0)
-    ImageDraw.Draw(mask).polygon(points, fill=255)
-    img.alpha_composite(shaded(mask, color, shine))
-
-def rect(x0, y0, x1, y1):
-    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-
-def wrapping(img, x0, y0, x1, y1, paper):
-    """Tiny gold snowflakes printed on the wrapping paper."""
-    pen = ImageDraw.Draw(img)
-    for row, y in enumerate(range(y0 + 40, y1 - 20, 66)):
-        for x in range(x0 + 40 + (row % 2) * 36, x1 - 20, 72):
-            for i in range(3):
-                dx, dy = 15*math.cos(i*math.pi/3), 15*math.sin(i*math.pi/3)
-                pen.line((x-dx, y-dy, x+dx, y+dy), fill=tint((235, 205, 130), 0.9) + (255,), width=3)
-
-@functools.lru_cache(maxsize=None)          # draw each box picture only once
-def gift(paper, ribbon, lid_up=0.0):
-    """A 300x380 picture of a gift box, drawn at 3x size so the edges are smooth."""
-    img = Image.new("RGBA", (900, 1140), (0, 0, 0, 0))
-    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse((60, 1060, 860, 1135), fill=(0, 0, 0, 130))
-    img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(16)))
-    pen = ImageDraw.Draw(img)
-    if lid_up > 0:                                              # inside of the box
-        pen.polygon([(105, 600), (170, 545), (800, 545), (735, 600)], fill=tint(paper, .3))
-        light = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        ImageDraw.Draw(light).ellipse((150, 480, 750, 640), fill=(255, 220, 120, int(230*lid_up)))
-        img.alpha_composite(light.filter(ImageFilter.GaussianBlur(30)))
-    piece(img, rect(105, 600, 735, 1100), paper, .2)            # front
-    piece(img, [(735, 600), (800, 545), (800, 1045), (735, 1100)], tint(paper, .6), 0)
-    wrapping(img, 105, 600, 735, 1100, paper)
-    piece(img, rect(365, 600, 475, 1100), ribbon, .55)
-    for x in (375, 465):                                        # stitched ribbon edges
-        pen.line((x, 605, x, 1095), fill=tint(ribbon, 1.3), width=4)
-
-    lid = Image.new("RGBA", (900, 500), (0, 0, 0, 0))
-    piece(lid, [(80, 330), (150, 270), (830, 270), (760, 330)], tint(paper, 1.2), .2)   # top
-    piece(lid, [(760, 330), (830, 270), (830, 370), (760, 440)], tint(paper, .65), 0)
-    piece(lid, rect(80, 330, 760, 440), tint(paper, 1.05), .25)
-    piece(lid, rect(365, 330, 475, 440), ribbon, .55)
-    piece(lid, [(365, 330), (435, 270), (545, 270), (475, 330)], tint(ribbon, 1.1))
-    for side in (-1, 1):                                        # bow
-        def at(x, y):
-            return (455 + side * x, y)
-        piece(lid, [at(20, 310), at(100, 385), at(140, 455), at(95, 440), at(65, 470), at(5, 325)], tint(ribbon, .85))
-        piece(lid, [at(0, 295), at(70, 180), at(170, 135), at(235, 175), at(225, 260), at(130, 310), at(20, 325)], ribbon, .5)
-        piece(lid, [at(35, 285), at(95, 215), at(165, 180), at(190, 205), at(170, 250), at(100, 285)], tint(ribbon, .55), 0)
-    piece(lid, [(415, 270), (495, 270), (510, 335), (400, 335)], tint(ribbon, 1.1), .6)
-    lid = lid.rotate(24 * lid_up, resample=Image.BICUBIC, center=(455, 380))
-    img.alpha_composite(lid, (int(20 * lid_up), int(270 - 250 * lid_up)))
-    return img.resize((300, 380), Image.LANCZOS)
-
-# ---------------- the scroll and the letter ----------------
-def scroll(half):
-    """A parchment scroll: two rods with `half` pixels of paper above and below center."""
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    pen = ImageDraw.Draw(img)
-    mid = H // 2 - 15
-    top, bottom = mid - half, mid + half
-    if half > 0:
-        pen.rectangle((135, top, 665, bottom), fill=(240, 222, 180, 255))
-        for i in range(30):
-            c = (170 + i*2, 135 + i*3, 85 + i*3, 255)
-            pen.line((135 + i, top, 135 + i, bottom), fill=c)
-            pen.line((665 - i, top, 665 - i, bottom), fill=c)
-    for y in (top, bottom):                                    # rolled ends
-        for i in range(-24, 25):
-            light = 1.15 - ((i + 8) / 36) ** 2
-            pen.line((120, y + i, 680, y + i), fill=tint((225, 198, 145), light) + (255,))
-        for x in (103, 697):
-            pen.ellipse((x - 20, y - 20, x + 20, y + 20), fill=(120, 70, 30, 255))
-            pen.ellipse((x - 10, y - 14, x + 4, y), fill=(200, 140, 70, 255))
-    if half < 30:                                              # tied with a red ribbon
-        piece(img, rect(370, mid - half - 28, 430, mid + half + 28), (190, 30, 45), .5)
-        pen.ellipse((378, mid - 22, 422, mid + 22), fill=(150, 20, 30, 255))
-        star(pen, 400, mid, 13, (240, 200, 90, 255))
-    return img
 
 def wrap(pen, text, f, width, indent):
     lines, line = [], ""
@@ -256,215 +71,361 @@ def letter_layout():
     out.append((440, close + 25, "From Jie", font(36)))
     return out
 
-# ---------------- the waving penguin ----------------
-def penguin(wave):
-    """wave: -1 to 1, how far the flipper swings."""
-    img = Image.new("RGBA", (540, 660), (0, 0, 0, 0))
-    pen = ImageDraw.Draw(img)
-    navy, white = (45, 62, 100), (250, 250, 255)
-    pen.ellipse((100, 605, 440, 655), fill=(0, 0, 0, 70))
-    for x in (150, 290):
-        pen.ellipse((x, 575, x + 110, 630), fill=(245, 160, 40))
-    pen.ellipse((60, 320, 150, 500), fill=navy)                        # resting flipper
-    pen.ellipse((100, 160, 440, 610), fill=navy)
-    pen.ellipse((145, 320, 395, 595), fill=white)
-    for x in (145, 260):
-        pen.ellipse((x, 220, x + 135, 370), fill=white)
-    for x in (205, 300):
-        pen.ellipse((x, 260, x + 38, 310), fill=(20, 20, 30))
-        pen.ellipse((x + 8, 268, x + 22, 284), fill=white)
-    for x in (158, 340):
-        pen.ellipse((x, 322, x + 50, 350), fill=(255, 160, 175))
-    pen.polygon([(235, 325), (305, 325), (270, 368)], fill=(245, 160, 40))
-    pen.rounded_rectangle((125, 385, 415, 440), 26, fill=(205, 30, 45))      # scarf
-    pen.rounded_rectangle((300, 420, 355, 520), 18, fill=(175, 20, 35))
-    pen.polygon([(150, 195), (250, 45), (330, 70), (430, 160), (370, 195)], fill=(205, 30, 45))
-    pen.ellipse((395, 135, 465, 205), fill=white)
-    pen.rounded_rectangle((135, 165, 400, 220), 27, fill=white)
-    arm = Image.new("RGBA", img.size, (0, 0, 0, 0))                    # waving flipper
-    ImageDraw.Draw(arm).ellipse((385, 250, 465, 440), fill=navy)
-    arm = arm.rotate(-10 + 25 * wave, resample=Image.BICUBIC, center=(415, 425))
-    img.alpha_composite(arm)
-    return img.resize((150, 183), Image.LANCZOS)
+# ---------------- everything is made of dots: (x, y, z, color, size) ----------------
+def rnd():
+    return random.uniform(0, 2 * math.pi)
 
-# ---------------- the window ----------------
+def radius(h):                                   # h: 0 bottom to 1 top
+    return 190 * (1 - h) * (1.08 - 0.22 * ((h * 6) % 1)) + 6
+
+def height(h):
+    return 40 + h * 440
+
+tree, lights, floor = [], [], []
+for _ in range(11000):                           # green needles
+    h, a, d = 1 - math.sqrt(random.random()), rnd(), random.uniform(.55, 1) ** .5
+    r, g = radius(h) * d, random.randint(55, 125)
+    color = (15, g, int(g * .55))
+    if random.random() < .07:
+        color = (200, 235, 225)                  # frost
+    tree.append((r*math.cos(a), height(h) - 16*d*d, r*math.sin(a), color, 1.6))
+for turns, shift, color in [(5.5, 0, (225, 180, 70)), (4, 2.4, (170, 60, 70))]:   # garlands
+    for i in range(650):
+        h = i / 660
+        a = h * 2 * math.pi * turns + shift
+        r = radius(h) * 1.02
+        tree.append((r*math.cos(a), height(h) - 14 + random.uniform(-2, 2), r*math.sin(a), color, 1.6))
+PALETTE = [(255, 85, 110), (255, 205, 70), (95, 170, 255), (190, 130, 255), (90, 235, 215)]
+for i in range(95):                              # little flower-like ornaments
+    h, a = 1 - math.sqrt(random.uniform(.004, 1)), i * 2.4
+    r, color = radius(h) * 1.03, PALETTE[i % 5]
+    for k in range(6):
+        t = k * math.pi / 3
+        x, y = r*math.cos(a) - 7*math.cos(t)*math.sin(a), height(h) - 14 + 7*math.sin(t)
+        lights.append((x, y, r*math.sin(a) + 7*math.cos(t)*math.cos(a), color, 2.4, i % 10))
+for _ in range(1700):                            # snowy ground
+    a, r = rnd(), 320 * math.sqrt(random.random())
+    v = random.randint(150, 255)
+    floor.append((r*math.cos(a), 0, r*math.sin(a), (v, v, 255), random.choice([1, 1.4, 2])))
+
+boxes = []
+COLORS = [(120, 55, 160), (45, 80, 180), (185, 45, 110), (20, 135, 130), (195, 145, 35), (170, 35, 45)]
+for i in range(10):                              # ring of gift boxes
+    a = i * 2 * math.pi / 10 + random.uniform(-.1, .1)
+    ring, half = random.uniform(215, 265), random.uniform(25, 36)
+    bx, bz, paper, dots = ring*math.cos(a), ring*math.sin(a), COLORS[i % 6], []
+    steps = int(half * 2 / 3.6)
+    for face in range(5):                        # 4 sides and the top
+        for p in range(steps + 1):
+            for q in range(steps + 1):
+                u, v = -1 + 2*p/steps, -1 + 2*q/steps
+                gold = abs(u) < .18 or (abs(v) < .18)
+                color = (235, 190, 65) if gold else paper
+                k = 1 + random.uniform(-.12, .12)
+                color = tuple(min(255, int(c*k)) for c in color)
+                if face == 4:
+                    x, y, z, n = u*half, 2*half, v*half, None
+                else:
+                    n = face * math.pi / 2
+                    x = half*math.cos(n) - u*half*math.sin(n)
+                    z = half*math.sin(n) + u*half*math.cos(n)
+                    y = half + v*half
+                    color = tuple(int(c * (.95 if face % 2 else .75)) for c in color)
+                dots.append((bx + x, y, bz + z, color, n))
+    for _ in range(90):                          # bow on top
+        t, side = rnd(), random.choice([-1, 1])
+        dots.append((bx + side*(11 + 11*math.cos(t)), 2*half + 7 + 7*math.sin(t), bz, (255, 215, 90), None))
+    boxes.append(dots)
+
+stars = [(random.randrange(W), random.randrange(H - 150), random.randrange(70, 220)) for _ in range(230)]
+moon = [(920 + r*math.cos(a), 85 + r*math.sin(a), math.hypot(r*math.cos(a)-14, r*math.sin(a)+8) < 13
+         or math.hypot(r*math.cos(a)+18, r*math.sin(a)-16) < 9)
+        for a, r in ((rnd(), 52*math.sqrt(random.random())) for _ in range(2000))]
+
+sky = Image.new("RGB", (W, H))
+_p = ImageDraw.Draw(sky)
+for y in range(H):
+    k = y / H
+    _p.line((0, y, W, y), fill=(int(3 + 7*k), int(7 + 14*k), int(18 + 28*k)))
+_halo = Image.new("RGB", (W, H))
+ImageDraw.Draw(_halo).ellipse((840, 5, 1000, 165), fill=(90, 95, 115))
+sky = ImageChops.screen(sky, _halo.filter(ImageFilter.GaussianBlur(35)))
+_p = ImageDraw.Draw(sky)
+for x, y, v in stars:
+    _p.point((x, y), fill=(v, v, v))
+for x, y, crater in moon:
+    _p.ellipse((x-1.5, y-1.5, x+1.5, y+1.5), fill=(165, 165, 155) if crater else (245, 242, 220))
+
+def render_scene(angle, grow=1.0, gifts=1.0, tick=0):
+    img, glow = sky.copy(), Image.new("RGB", (W, H))
+    pen, gpen = ImageDraw.Draw(img), ImageDraw.Draw(glow)
+    c, s = math.cos(angle), math.sin(angle)
+    items = []                                   # (depth, screen x, screen y, color, size)
+
+    def put(x, y, z, color, size):
+        rx, rz = x*c + z*s, -x*s + z*c
+        items.append((rz, CX + rx, FLOOR - y + rz*.3, color, size))
+
+    for x, y, z, color, size in floor:
+        put(x, y, z, color, size)
+    limit = height(grow) + 2
+    for x, y, z, color, size in tree:
+        if y <= limit and grow > 0:
+            put(x, y, z, color, size)
+    for x, y, z, color, size, phase in lights:
+        if y <= limit and grow > 0:
+            bright = (tick + phase) % 10 >= 3
+            put(x, y, z, color if bright else tuple(v//2 for v in color), size)
+    for i, dots in enumerate(boxes):             # each box drops in, one after another
+        g = max(0, min(1, gifts*2.2 - i*.12))
+        if g <= 0:
+            continue
+        drop = (1 - g) ** 2 * 420
+        for x, y, z, color, n in dots:
+            if n is not None and math.sin(n) * c - math.cos(n) * s < 0:
+                continue                         # this side faces away
+            put(x, y + drop, z, color, 2.1)
+
+    for rz, px, py, color, size in sorted(items, key=lambda i: i[0]):
+        k = max(.55, min(1.1, .85 + rz/650))
+        color = (int(min(255, color[0]*k)), int(min(255, color[1]*k)), int(min(255, color[2]*k)))
+        pen.rectangle((px-size, py-size, px+size, py+size), fill=color)
+        if size == 2.4 and rz > 0:
+            gpen.ellipse((px-5, py-5, px+5, py+5), fill=tuple(v//2 for v in color))
+
+    if grow >= .98:                              # dotted golden star
+        sy = FLOOR - height(1) - 22
+        star(gpen, CX, sy, 42, (190, 145, 40))
+        mask = Image.new("L", (W, H))
+        star(ImageDraw.Draw(mask), CX, sy, 30, 255)
+        for y in range(int(sy)-32, int(sy)+32, 3):
+            for x in range(CX-32, CX+32, 3):
+                if mask.getpixel((x, y)):
+                    pen.rectangle((x-1, y-1, x+1, y+1), fill=(255, random.randint(215, 250), 130))
+    img = ImageChops.screen(img, glow.filter(ImageFilter.GaussianBlur(6)))
+    img.paste(title_layer, ((W - title_layer.width)//2, 0), title_layer)
+    return img
+
+# ---------------- the penguin ----------------
+def dotted(img, gap=4):
+    """Turn a smooth picture into a picture made of dots."""
+    out = Image.new("RGBA", img.size)
+    pen = ImageDraw.Draw(out)
+    for y in range(1, img.height, gap):
+        for x in range(1, img.width, gap):
+            r, g, b, a = img.getpixel((x, y))
+            if a > 120:
+                k = 1 + random.uniform(-.1, .1)
+                color = (min(255, int(r*k)), min(255, int(g*k)), min(255, int(b*k)), 255)
+                pen.ellipse((x-gap*.6, y-gap*.6, x+gap*.6, y+gap*.6), fill=color)
+    return out
+
+def envelope(width, opened=False):
+    w, h = width, int(width * .66)
+    img = Image.new("RGBA", (w, h + h//2))
+    pen, top = ImageDraw.Draw(img), h//2
+    if opened:
+        pen.polygon([(0, top), (w//2, 0), (w, top)], fill=(215, 190, 140))
+    pen.rectangle((0, top, w-1, top+h-1), fill=(248, 232, 190))
+    line = max(2, w//45)
+    pen.line((0, top+h, w//2, top+h*.45, w, top+h), fill=(185, 150, 100), width=line)
+    if not opened:
+        pen.polygon([(0, top), (w, top), (w//2, top+h*.62)], fill=(232, 208, 158))
+        pen.line((0, top, w//2, top+h*.62, w, top), fill=(160, 120, 75), width=line)
+        r = w * .1
+        pen.ellipse((w/2-r, top+h*.55-r, w/2+r, top+h*.55+r), fill=(190, 30, 45))
+    return img
+
+NAVY, WHITE, ORANGE, RED = (60, 85, 140), (245, 248, 255), (250, 165, 45), (215, 35, 50)
+
+def hat(pen):
+    pen.polygon([(65, 62), (105, 8), (135, 20), (172, 55), (150, 68)], fill=RED)
+    pen.ellipse((158, 45, 188, 75), fill=WHITE)
+    pen.rounded_rectangle((58, 55, 168, 78), 11, fill=WHITE)
+
+def penguin_side(step):
+    """Walking to the right, holding the envelope. step: 0 to 7."""
+    img = Image.new("RGBA", (220, 250))
+    pen = ImageDraw.Draw(img)
+    swing = math.sin(step * math.pi / 4)
+    for side in (-1, 1):                                  # feet
+        x = 100 + side*swing*30
+        lift = max(0, side*math.cos(step*math.pi/4)) * 12
+        pen.ellipse((x-18, 222-lift, x+32, 242-lift), fill=ORANGE)
+    pen.ellipse((48, 55, 168, 232), fill=NAVY)
+    pen.ellipse((95, 105, 166, 222), fill=WHITE)
+    pen.ellipse((105, 72, 165, 132), fill=WHITE)
+    pen.ellipse((135, 88, 151, 108), fill=(15, 15, 30))
+    pen.polygon([(158, 105), (196, 116), (158, 128)], fill=ORANGE)
+    pen.rounded_rectangle((62, 132, 162, 152), 9, fill=RED)
+    hat(pen)
+    img.alpha_composite(envelope(76), (128, 130))
+    pen.line((95, 160, 140, 195), fill=(40, 58, 105), width=26)        # flipper
+    return dotted(img.rotate(swing*5, center=(105, 225), resample=Image.BICUBIC))
+
+def penguin_front(offer, holding=True):
+    """Facing us. offer: 0 to 1, how far the envelope is held out."""
+    img = Image.new("RGBA", (220, 250))
+    pen = ImageDraw.Draw(img)
+    for x in (55, 115):
+        pen.ellipse((x, 222, x+50, 244), fill=ORANGE)
+    pen.ellipse((45, 55, 175, 235), fill=NAVY)
+    pen.ellipse((64, 125, 156, 228), fill=WHITE)
+    for x in (62, 102):
+        pen.ellipse((x, 72, x+56, 134), fill=WHITE)
+    for x in (82, 122):
+        pen.ellipse((x, 90, x+16, 112), fill=(15, 15, 30))
+    for x in (66, 134):
+        pen.ellipse((x, 114, x+20, 125), fill=(255, 150, 170))
+    pen.polygon([(96, 115), (124, 115), (110, 133)], fill=ORANGE)
+    pen.rounded_rectangle((55, 137, 165, 156), 9, fill=RED)
+    hat(pen)
+    if holding:
+        w = int(94 + 14*offer)
+        img.alpha_composite(envelope(w), (110 - w//2, int(137 + 6*offer)))
+    for x0, x1 in ((56, 68), (164, 152)):                               # flippers
+        pen.line((x0, 150, x1, 196 + 5*offer), fill=(40, 58, 105), width=24)
+    return dotted(img)
+
+def letter_page(count):
+    """The letter with the first `count` characters typed."""
+    page = Image.new("RGBA", (W, H), (0, 0, 0, 190))
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((235, 40, 785, 700), fill=(0, 0, 0, 130))
+    pen.rectangle((225, 30, 775, 690), fill=(241, 225, 184, 255))
+    for i in range(14):
+        pen.rectangle((225+i, 30+i, 775-i, 690-i), outline=(165+i*5, 132+i*7, 88+i*7, 255))
+    for x, y, text, f in LAYOUT:
+        if count <= 0:
+            break
+        pen.text((x + 100, y - 35), text[:count], font=f, fill=(75, 42, 22, 255))
+        count -= len(text)
+    return page
+
 def main():
+    global LAYOUT
     root = tk.Tk()
     root.title("Merry Christmas")
     root.configure(bg="black")
-    k = min(1.0, (root.winfo_screenheight() - 120) / H)        # fit your screen
-    w, h = int(W * k), int(H * k)
-    canvas = tk.Canvas(root, width=w, height=h, bg="#070c1e", highlightthickness=0)
+    k = min(1.0, (root.winfo_screenheight() - 120) / H, root.winfo_screenwidth() / W)
+    w, h = int(W*k), int(H*k)
+    canvas = tk.Canvas(root, width=w, height=h, bg="#030712", highlightthickness=0)
     canvas.pack(expand=True)
     root.geometry(f"{w}x{h}+{(root.winfo_screenwidth() - w)//2}+10")
 
     def photo(img):
-        return ImageTk.PhotoImage(img.resize((int(img.width*k), int(img.height*k)), Image.LANCZOS))
+        return ImageTk.PhotoImage(img.resize((max(1, int(img.width*k)), max(1, int(img.height*k))),
+                                             Image.LANCZOS))
 
     loading = canvas.create_text(w//2, h//2, fill="white", font=("Segoe UI", 16))
-    frames = []
-    for i in range(GROW + SPIN):
-        angle = 2 * math.pi * i / SPIN
-        grow = min(1, i / (GROW - 5))
-        frames.append(photo(render_tree(angle, grow, i, min(1, i / 20))))
-        canvas.itemconfig(loading, text=f"Decorating the tree... {(i+1)*100//(GROW+SPIN)}%")
+    frames, total = [], GROW + GIFTS + SPIN
+    for i in range(total):
+        angle = 2*math.pi*i/SPIN
+        frames.append(photo(render_scene(angle, min(1, i/(GROW-5)),
+                                         max(0, min(1, (i-GROW)/(GIFTS-4))), i)))
+        canvas.itemconfig(loading, text=f"Preparing your surprise... {(i+1)*100//total}%")
         root.update()
+    walk = [photo(penguin_side(i)) for i in range(8)]
+    offer = [photo(penguin_front((1 - math.cos(i*math.pi/10))/2)) for i in range(20)]
+    empty = photo(penguin_front(0, holding=False))
     canvas.delete(loading)
+    LAYOUT = letter_layout()
+    chars = sum(len(line[2]) for line in LAYOUT)
 
     background = canvas.create_image(0, 0, anchor="nw")
-    # three gifts on the floor: (paper, ribbon, center x, bottom y, scale)
-    specs = [((35, 125, 75), (235, 200, 90), 235, 752, .38),
-             ((190, 30, 45), (245, 205, 90), 400, 756, .46),
-             ((40, 80, 165), (230, 235, 245), 565, 752, .38)]
-    small, gift_items = [], []
-    for paper, ribbon, cx, by, sc in specs:
-        small.append(photo(gift(paper, ribbon).resize((int(300*sc), int(380*sc)))))
-        gift_items.append(canvas.create_image(cx*k, by*k, anchor="s", image=small[-1],
-                                              state="hidden"))
     flakes = []
-    for _ in range(130):
+    for _ in range(120):
         x, y, size = random.uniform(0, w), random.uniform(-h, h), random.choice([2, 2, 3, 4])
-        flakes.append((canvas.create_oval(x, y, x+size, y+size, fill="white", outline=""), size))
+        flakes.append((canvas.create_oval(x, y, x+size, y+size, fill="#dfe8ff", outline=""), size))
+    penguin = canvas.create_image(-200, 735*k, anchor="s")
     overlay = canvas.create_image(0, 0, anchor="nw")
-    hint = canvas.create_text(w//2, h - 12, fill="#14233f", font=("Segoe UI", 11, "bold"))
-
-    layout = letter_layout()
-    total_chars = sum(len(line[2]) for line in layout)
-    waves = [photo(penguin(math.sin(i * math.pi / 5))) for i in range(10)]
-    buddy = canvas.create_image(82*k, 748*k, anchor="s", state="hidden")
-    canvas.tag_lower(buddy, overlay)          # the letter stays in front of the penguin
-    paper, ribbon = specs[1][:2]
-    for i in range(11):                      # prepare the opening box ahead of time
-        gift(paper, ribbon, i / 10)
-    state = {"mode": "tree", "step": 0, "frame": 0}
-
-    def show(img):                        # draw a picture on top of everything
-        overlay_photo = photo(img)
-        canvas.itemconfig(overlay, image=overlay_photo)
-        canvas.overlay_photo = overlay_photo
-
-    def box_picture(t, lid=0.0):          # t: 0 on the floor, 1 big in the middle
-        t = t * t * (3 - 2 * t)
-        sc = .46 + (1.25 - .46) * t
-        box = gift(paper, ribbon, round(lid, 1)).resize((int(300*sc), int(380*sc)), Image.LANCZOS)
-        cx, by = 400, 756 + (660 - 756) * t
-        page = Image.new("RGBA", (W, H), (0, 0, 0, int(175 * t)))
-        page.alpha_composite(box, (int(cx - box.width/2), int(by - box.height)))
-        return page
+    hint = canvas.create_text(w//2, 118*k, fill="white", font=("Segoe UI", 12, "bold"))
+    canvas.coords(hint, w - 150*k, h - 20)
+    state = {"mode": "intro", "step": 0, "frame": 0}
+    WALK = 100                                        # ticks the penguin walks
 
     def set_mode(mode):
         state["mode"], state["step"] = mode, 0
 
-    def dim(picture):
-        page = Image.new("RGBA", (W, H), (0, 0, 0, 185))
-        page.alpha_composite(picture)
+    def show(img):
+        canvas.overlay_photo = photo(img)
+        canvas.itemconfig(overlay, image=canvas.overlay_photo)
+
+    def envelope_picture(t, lid_open=False):          # t: 0 in the penguin's hands, 1 big
+        t = t*t*(3 - 2*t)
+        width = int(104 + 340*t)
+        env = dotted(envelope(width, lid_open), 4)
+        page = Image.new("RGBA", (W, H), (0, 0, 0, int(190*t)))
+        cy = 673 + (390 - 673)*t
+        page.alpha_composite(env, (CX - env.width//2, int(cy - env.height*.62)))
         return page
 
-    def small_scroll(box, size, rise):        # scroll coming out of the open box
-        mini = scroll(0).crop((80, 320, 720, 430)).resize((int(640*size), int(110*size)), Image.LANCZOS)
-        box.alpha_composite(mini, ((W - mini.width)//2, int(rise - mini.height/2)))
-        return box
-
-    def typed(count):
-        page = scroll(310)
-        pen = ImageDraw.Draw(page)
-        for x, y, text, f in layout:
-            if count <= 0:
-                break
-            part = text[:count]
-            pen.text((x, y), part, font=f, fill=(75, 42, 22, 255))
-            if count < len(text):                              # typing cursor
-                cx = x + pen.textlength(part, font=f) + 3
-                pen.line((cx, y + 6, cx, y + f.size + 4), fill=(75, 42, 22, 255), width=2)
-            count -= len(text)
-        return dim(page)
-
     def back():
-        button_window_state("hidden")
+        canvas.itemconfig(button_window, state="hidden")
         set_mode("closing")
 
-    button = tk.Button(root, text="\u2190 Back", command=back, font=("Segoe UI", 12, "bold"),
+    button = tk.Button(root, text="\u2190 Return", command=back, font=("Segoe UI", 12, "bold"),
                        bg="#b3202c", fg="white", activebackground="#8d1620",
                        activeforeground="white", relief="flat", padx=18, pady=3, cursor="hand2")
-    button_window = canvas.create_window(w//2, h - 25, window=button, state="hidden")
-
-    def button_window_state(value):
-        canvas.itemconfig(button_window, state=value)
+    button_window = canvas.create_window(w//2, h - 22, window=button, state="hidden")
 
     def click(event):
-        mode = state["mode"]
-        x, y = event.x / k, event.y / k
-        if mode == "tree" and state["frame"] >= GROW and 330 <= x <= 470 and 615 <= y <= 770:
-            canvas.itemconfig(gift_items[1], state="hidden")
-            set_mode("zooming")
-        elif mode == "zoomed":
-            set_mode("opening")
-        elif mode == "scroll":
-            button_window_state("hidden")
-            set_mode("unrolling")
-        elif mode == "typing":                  # click again to show the whole letter
-            state["step"] = total_chars
+        x, y = event.x/k, event.y/k
+        if state["mode"] == "offer" and abs(x - CX) < 75 and 625 < y < 725:
+            canvas.itemconfig(penguin, image=empty)
+            set_mode("zoom")
+        elif state["mode"] == "typing":
+            state["step"] = chars                     # click to show everything
 
     def tick():
-        mode, step = state["mode"], state["step"]
-        f = state["frame"]
-        if mode == "tree":
-            canvas.itemconfig(background, image=frames[f if f < GROW else GROW + (f-GROW) % SPIN])
-            state["frame"] += 1
-            if f == GROW:
-                for item in gift_items:
-                    canvas.itemconfig(item, state="normal")
-            canvas.itemconfig(hint, fill="#14233f", text="Click the middle gift \u2665" if f >= GROW else "")
-        else:
-            words = {"zoomed": "Click the gift to open it", "scroll": "Click the scroll \u2665"}
-            canvas.coords(hint, w//2, h*.21 if mode == "scroll" else h - 12)
-            canvas.itemconfig(hint, fill="white", text=words.get(mode, ""))
-        if f > GROW + 3:                        # the penguin hops in, then keeps waving
-            hop = max(0, 1 - (f - GROW - 3) / 10)
-            canvas.coords(buddy, 82*k, (748 + 210*hop)*k)
-            canvas.itemconfig(buddy, state="normal", image=waves[state.get("tick", 0) % 10])
-        state["tick"] = state.get("tick", 0) + 1
-        if mode == "zooming":
-            show(box_picture(min(1, step / 12)))
-            if step >= 12:
-                set_mode("zoomed")
-        elif mode == "opening":
-            t = min(1, step / 24)
-            page = box_picture(1, min(1, t * 1.8))
-            if t > .45:                                  # the scroll floats up out of the box
-                g = (t - .45) / .55
-                small_scroll(page, .25 + .55*g, 520 - 300*g)
+        mode, step, f = state["mode"], state["step"], state["frame"]
+        start = GROW + GIFTS
+        canvas.itemconfig(background, image=frames[f if f < start else start + (f-start) % SPIN])
+        state["frame"] += 1
+        words = ""
+        if mode == "intro":
+            if f >= start:
+                set_mode("walk")
+        elif mode == "walk":
+            t = min(1, step/WALK)
+            canvas.coords(penguin, (-100 + (CX+100)*t)*k, (735 - abs(math.sin(step*math.pi/8))*5)*k)
+            canvas.itemconfig(penguin, image=walk[step//2 % 8])
+            if t >= 1:
+                set_mode("offer")
+        elif mode == "offer":
+            canvas.coords(penguin, CX*k, 735*k)
+            canvas.itemconfig(penguin, image=offer[step % 20])
+            words = "Click the envelope \u2665"
+        elif mode == "zoom":
+            show(envelope_picture(min(1, step/14)))
+            if step >= 22:
+                set_mode("rise")
+        elif mode == "rise":                          # flap opens, letter comes up
+            t = min(1, step/20)
+            page = envelope_picture(1, True)
+            sheet = letter_page(0).crop((225, 30, 776, 691))
+            size = .35 + .65*t
+            sheet = sheet.resize((int(551*size), int(661*size)))
+            page.alpha_composite(sheet, (CX - sheet.width//2,
+                                         int((H - sheet.height)//2 - 10 + 90*math.sin(math.pi*t)*-1 + 60*(1-t))))
             show(page)
             if t >= 1:
-                button_window_state("normal")
-                set_mode("scroll")
-        elif mode == "unrolling":
-            if step <= 10:                               # zoom toward you
-                g = step / 10
-                page = box_picture(1, 1)
-                page.paste((0, 0, 0, int(175 + 10*g)), (0, 0, W, H))
-                show(small_scroll(page, .8 + .2*g, 220 + 145*g))
-            else:                                        # unroll
-                g = min(1, (step - 10) / 18)
-                show(dim(scroll(int(310 * g * g * (3 - 2*g)))))
-                if g >= 1:
-                    button_window_state("normal")
-                    set_mode("typing")
+                canvas.itemconfig(button_window, state="normal")
+                set_mode("typing")
         elif mode == "typing":
-            show(typed(step * 2))
-            if step * 2 >= total_chars:
-                show(typed(total_chars))
+            show(letter_page(min(chars, step*2)))
+            if step*2 >= chars:
                 set_mode("letter")
         elif mode == "closing":
-            show(box_picture(1 - min(1, step / 10)))
-            if step >= 10:
+            show(envelope_picture(1 - min(1, step/12)))
+            if step >= 12:
                 canvas.itemconfig(overlay, image="")
-                canvas.itemconfig(gift_items[1], state="normal")
-                set_mode("tree")
+                set_mode("offer")
+        canvas.itemconfig(hint, text=words)
         if state["mode"] == mode:
             state["step"] += 1
-        for item, size in flakes:                        # falling snow
-            canvas.move(item, random.uniform(-1, 1), size * 0.9)
+        for item, size in flakes:
+            canvas.move(item, random.uniform(-1, 1), size*.8)
             x, y = canvas.coords(item)[:2]
             if y > h:
                 canvas.move(item, random.uniform(0, w) - x, -h - 5)
